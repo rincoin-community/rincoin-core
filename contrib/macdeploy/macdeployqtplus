@@ -239,12 +239,20 @@ def getFrameworks(binaryPath: str, verbose: int, sourcePath: Optional[str] = Non
     
     libraries = []
     for line in otoolLines:
-        line = line.replace("@loader_path", os.path.dirname(binaryPath)).strip()
+        line = line.strip()
         installName = None
         m = FrameworkInfo.reOLine.match(line)
         if m is not None and m.group(1).startswith("@rpath/"):
             installName = m.group(1)
             line = resolveRpath(installName, binaryPath, sourcePath or binaryPath) + line[len(installName):]
+        elif m is not None and m.group(1).startswith("@loader_path/") and sourcePath is not None:
+            # Resolve against the original location: the copy in the bundle
+            # has no siblings yet, and taking it for one deployed already
+            # left them out (Homebrew boost_thread needs boost_atomic etc.).
+            installName = m.group(1)
+            line = os.path.normpath(os.path.join(os.path.dirname(sourcePath), installName[len("@loader_path/"):])) + line[len(installName):]
+        else:
+            line = line.replace("@loader_path", os.path.dirname(binaryPath))
         info = FrameworkInfo.fromOtoolLibraryLine(line)
         if info is not None and installName is not None:
             info.installName = installName
